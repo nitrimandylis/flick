@@ -65,7 +65,10 @@ class Rqbit implements Engine {
     this.child = spawn(
       "rqbit",
       // Its own peer port too (rqbit's default is 4240), so it runs beside another rqbit.
-      ["--http-api-listen-addr", "127.0.0.1:3041", "--listen-port", "4247", "--disable-dht-persistence", "server", "start", "--disable-persistence", FILMS_DIR],
+      // No seeding: an upload cap of 1 byte/s is smaller than one 16 KiB chunk, so
+      // rqbit's upload scheduler gives up on the first request and never uploads.
+      // That keeps the hotspot's upload free for the couch tunnel.
+      ["--http-api-listen-addr", "127.0.0.1:3041", "--listen-port", "4247", "--ratelimit-upload", "1", "--disable-dht-persistence", "server", "start", "--disable-persistence", FILMS_DIR],
       { stdio: "ignore" },
     );
     for (let i = 0; i < 25; i++) {
@@ -153,7 +156,8 @@ class Webtorrent implements Engine {
         "the built-in engine's native parts aren't installed. Install rqbit (brew install rqbit), or reinstall flick with npm, or run: bun pm -g trust --all",
       );
     }
-    this.client = new WebTorrent();
+    // uploadLimit 0 = never upload (no seeding); -1 would mean unlimited.
+    this.client = new WebTorrent({ uploadLimit: 0 });
     const server = this.client.createServer({ hostname: "127.0.0.1" });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     this.base = `http://127.0.0.1:${server.server.address().port}/webtorrent`;
